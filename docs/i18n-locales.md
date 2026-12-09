@@ -71,8 +71,9 @@ airports, cities, countries and airline/loyalty brands. Switching the UI languag
 does not change saved distance units, 12/24-hour preferences or flight archives.
 
 US English is the bundled fallback. Other locales are independent Vite static
-JSON assets loaded on demand and stored in optional CacheStorage. The current
-UI stays visible while a full resource loads; only the latest request commits.
+JSON assets loaded on demand. The current UI stays visible while a full resource
+loads; only the latest request commits. Once the JSON is ready, the UI can switch
+while the browser writes its optional offline copy to CacheStorage.
 The native i18next backend uses the same loader for standard `changeLanguage()`
 calls and cloned instances.
 Load failure keeps that UI and presents a localized retry. Other locales warm

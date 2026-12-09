@@ -58,7 +58,8 @@ export function loadTranslation(language: string): Promise<object> {
     const response = await fetch(url);
     if (!response.ok) throw new Error("Locale resource unavailable");
     const resource = (await response.clone().json()) as object;
-    await cache?.put(url, response).catch(() => {});
+    // The translation is ready; a slow offline-cache write must not delay the UI.
+    void cache?.put(url, response).catch(() => {});
     return resource;
   })();
   pending.set(url, request);

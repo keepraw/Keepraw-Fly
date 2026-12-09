@@ -43,25 +43,29 @@ it("reads cached resources offline without a network request", async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("allows retry after a failed fetch and ignores cache write failures", async () => {
+it("retries a failed fetch and serves the translation before its cache write settles", async () => {
+  const translation = { app: { loading: "불러오는 중" } };
   const fetch = vi
     .fn()
     .mockRejectedValueOnce(new Error("offline"))
-    .mockResolvedValueOnce(Response.json({ app: { loading: "불러오는 중" } }));
+    .mockResolvedValueOnce(Response.json(translation));
+  let rejectWrite!: (error: Error) => void;
+  const put = vi.fn(
+    () =>
+      new Promise<void>((_, reject) => {
+        rejectWrite = reject;
+      }),
+  );
   vi.stubGlobal("fetch", fetch);
   vi.stubGlobal("caches", {
-    open: async () => ({
-      match: async () => undefined,
-      put: async () => {
-        throw new Error("quota");
-      },
-    }),
+    open: async () => ({ match: async () => undefined, put }),
   });
   const { loadTranslation } = await import("./resources");
   await expect(loadTranslation("ko-KR")).rejects.toThrow("offline");
-  await expect(loadTranslation("ko-KR")).resolves.toEqual({
-    app: { loading: "불러오는 중" },
-  });
+  await expect(loadTranslation("ko-KR")).resolves.toEqual(translation);
+  expect(put).toHaveBeenCalledOnce();
+  rejectWrite(new Error("quota"));
+  await expect(loadTranslation("ko-KR")).resolves.toEqual(translation);
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
