@@ -186,6 +186,11 @@ test("keeps grouped Settings readable and operable at desktop, tablet and mobile
   page,
 }) => {
   test.setTimeout(60_000);
+  // Measure the supported system-font layout; typography journeys cover MiSans.
+  await page.route(
+    "https://cdn.jsdelivr.net/npm/misans-webfont@*/**",
+    (route) => route.abort(),
+  );
   await page.emulateMedia({ reducedMotion: "reduce" });
   const archive = JSON.parse(await readFile(exampleArchive, "utf8"));
   archive.frequentFlyerMemberships = [
@@ -321,6 +326,7 @@ test("keeps grouped Settings readable and operable at desktop, tablet and mobile
   await page
     .getByRole("combobox", { name: "Language", exact: true })
     .selectOption("zh-CN");
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
   await expect(page.locator(".settings-section-title")).toHaveText([
     "常规",
     "个人资料",
@@ -385,7 +391,11 @@ test("keeps grouped Settings readable and operable at desktop, tablet and mobile
         for (let index = 0; index < (await controls.count()); index++) {
           const control = controls.nth(index);
           await expect(control).toBeVisible();
-          const bounds = (await control.boundingBox())!;
+          // Firefox's protocol box subtracts rounded edges at fractional positions.
+          const bounds = await control.evaluate((element) => {
+            const { x, y, width, height } = element.getBoundingClientRect();
+            return { x, y, width, height };
+          });
           const title = (await titles.nth(index).boundingBox())!;
           expect(bounds.y).toBeGreaterThanOrEqual(title.y + title.height);
           expect(title.y).toBeGreaterThanOrEqual(
@@ -506,6 +516,7 @@ test("keeps grouped Settings readable and operable at desktop, tablet and mobile
   await page
     .getByRole("combobox", { name: "语言", exact: true })
     .selectOption("en-US");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
   await openImport(page);
   const readSavedArchive = () =>
     page.evaluate(async () => {
