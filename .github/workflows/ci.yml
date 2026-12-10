@@ -103,16 +103,13 @@ jobs:
       - name: Build production site
         run: pnpm build
 
-      # Static half: meta CSP == policy source, no inline script or runtime
-      # eval in any bundle, Caddy policy parity. The real-Caddy header and cache
-      # assertions run inside scripts/test-deployment.sh against the image.
-      - name: Check CSP and security-header policy
+      - name: Check static CSP and production bundles
         run: pnpm check:security-headers
 
       - name: Package the exact production build
         run: bash scripts/package-release.sh
 
-      - name: Verify release and deployment tooling
+      - name: Verify reproducible static release archives
         run: bash scripts/test-deployment.sh
 
       - name: Retain release candidates from main

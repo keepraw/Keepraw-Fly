@@ -4,9 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Official stable release (explicit opt-in for upgrades)
-        required: true
-        default: v0.4.0
+        description: Optional expected tag (must match the current official stable release)
+        required: false
       custom_domain:
         description: Optional DNS hostname configured in your Pages settings
         required: false
@@ -30,73 +29,62 @@ jobs:
       - name: Download and verify official static files (no source build)
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
+          REQUESTED_VERSION: ${{ inputs.version }}
           CUSTOM_DOMAIN: ${{ inputs.custom_domain }}
         run: |
           set -euo pipefail
+          gh api repos/keepraw/Keepraw-Fly/releases/latest > release.json
+          VERSION=$(jq -er 'select(.author.login == "keepraw" and .draft == false and .prerelease == false) | .tag_name' release.json)
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          gh api "repos/keepraw/Keepraw-Fly/releases/tags/$VERSION" > release.json
-          jq -e --arg tag "$VERSION" '.author.login == "keepraw" and .tag_name == $tag and .draft == false and .prerelease == false' release.json
+          [[ -z "$REQUESTED_VERSION" || "$REQUESTED_VERSION" == "$VERSION" ]] || { echo "::error::Only the current official stable release can be deployed"; exit 1; }
           mkdir download site
-          # v0.1.0 was published before release provenance attestations; it is
-          # only checksum-verified and is never reported as attested.
-          legacy_unattested=" v0.1.0 "
-          if [[ $legacy_unattested == *" $VERSION "* ]]; then
-            gh release download "$VERSION" --repo keepraw/Keepraw-Fly --dir download \
-              --pattern "keepraw-fly-$VERSION.tar.gz" --pattern SHA256SUMS
-            echo "::warning::$VERSION predates provenance attestations; only SHA-256 checksums from the same release were verified."
-          else
-            gh release download "$VERSION" --repo keepraw/Keepraw-Fly --dir download \
-              --pattern "keepraw-fly-$VERSION.tar.gz" --pattern SHA256SUMS \
-              --pattern provenance.json --pattern attestation.sigstore.json
-          fi
+          gh release download "$VERSION" --repo keepraw/Keepraw-Fly --dir download \
+            --pattern "keepraw-fly-$VERSION.tar.gz" --pattern SHA256SUMS \
+            --pattern provenance.json --pattern attestation.sigstore.json
           cd download
-          awk -v file="keepraw-fly-$VERSION.tar.gz" '$2 == file || $2 == "./" file {print}' SHA256SUMS > selected.sha256
-          [[ $(wc -l < selected.sha256) == 1 ]]
-          sha256sum -c selected.sha256
-          if [[ $legacy_unattested != *" $VERSION "* ]]; then
-            # gh release download can succeed when only some patterns matched.
-            [[ -s provenance.json && -s attestation.sigstore.json ]] || { echo '::error::Required release provenance is missing'; exit 1; }
-            # gh < 2.102.0 matched signer identities by prefix (GHSA-wjmr-j3rp-mh2g).
-            gh_version=$(gh --version | sed -n 's/^gh version \([0-9][0-9.]*\).*/\1/p' | head -n1)
-            [[ $(printf '2.102.0\n%s\n' "$gh_version" | sort -V | head -n1) == 2.102.0 ]] \
-              || { echo "::error::gh $gh_version cannot verify provenance safely (need >= 2.102.0)"; exit 1; }
-            # SHA256SUMS also lists the other official release attachments.
-            # Validate every non-empty line before checking the downloaded file.
-            LC_ALL=C awk -v release="keepraw-fly-$VERSION" '
-              { sub(/\r$/, "") }
-              $0 == "" { next }
-              {
-                digest = substr($0, 1, 64)
-                if (length(digest) != 64 || digest ~ /[^0-9a-fA-F]/ || substr($0, 65, 2) !~ /^ [ *]$/) exit 1
-                file = substr($0, 67)
-                sub(/^\.\//, "", file)
-                if (file != release ".tar.gz" && file != release ".zip" &&
-                    file !~ /^(provenance\.json|image\.txt|compose\.yaml|install\.sh|Caddyfile|deployment\.md|deployment\.zh-CN\.md|RELEASE_NOTES\.md)$/) exit 1
-                if (file in sums) exit 1
-                sums[file] = digest
-              }
-              END {
-                if (!("provenance.json" in sums)) exit 1
-                print sums["provenance.json"] "  provenance.json"
-              }
-            ' SHA256SUMS > provenance.sha256 || { echo '::error::Invalid release checksum manifest'; exit 1; }
-            sha256sum --strict -c provenance.sha256
-            revision=$(jq -er '.revision' provenance.json)
-            [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
-            jq -e --arg version "${VERSION#v}" '.version == $version and .author == "keepraw"' provenance.json
-            ref=$(gh api "repos/keepraw/Keepraw-Fly/git/ref/tags/$VERSION" --jq '.object.type + " " + .object.sha')
-            tag_sha=${ref#* }
-            [[ ${ref%% *} != tag ]] || tag_sha=$(gh api "repos/keepraw/Keepraw-Fly/git/tags/$tag_sha" --jq .object.sha)
-            [[ "$tag_sha" == "$revision" ]] || { echo "::error::$VERSION tag ($tag_sha) and provenance ($revision) disagree"; exit 1; }
-            for file in "keepraw-fly-$VERSION.tar.gz" provenance.json; do
-              gh attestation verify "$file" --bundle attestation.sigstore.json --repo keepraw/Keepraw-Fly \
-                --cert-identity https://github.com/keepraw/Keepraw-Fly/.github/workflows/release.yml@refs/heads/main \
-                --source-ref refs/heads/main --source-digest "$revision" --deny-self-hosted-runners > /dev/null \
-                || { echo "::error::Provenance verification failed for $file; refusing to deploy"; exit 1; }
-            done
-            echo "Verified provenance of $VERSION from keepraw/Keepraw-Fly release.yml at $revision" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          # gh release download can succeed when only some patterns matched.
+          [[ -s provenance.json && -s attestation.sigstore.json ]] || { echo '::error::Required release provenance is missing'; exit 1; }
+          # gh < 2.102.0 matched signer identities by prefix (GHSA-wjmr-j3rp-mh2g).
+          gh_version=$(gh --version | sed -n 's/^gh version \([0-9][0-9.]*\).*/\1/p' | head -n1)
+          [[ -n "$gh_version" && $(printf '2.102.0\n%s\n' "$gh_version" | sort -V | head -n1) == 2.102.0 ]] \
+            || { echo "::error::gh $gh_version cannot verify provenance safely (need >= 2.102.0)"; exit 1; }
+          # Validate every record, including entries for files not downloaded by Pages.
+          LC_ALL=C awk -v version="$VERSION" -v release="keepraw-fly-$VERSION" '
+            { sub(/\r$/, "") }
+            $0 == "" { next }
+            {
+              digest = substr($0, 1, 64)
+              if (length(digest) != 64 || digest ~ /[^0-9a-fA-F]/ || substr($0, 65, 2) !~ /^ [ *]$/) exit 1
+              file = substr($0, 67)
+              sub(/^\.\//, "", file)
+              if (file != release ".tar.gz" && file != release ".zip" &&
+                  file !~ /^(provenance\.json|deployment\.md|deployment\.zh-CN\.md|RELEASE_NOTES\.md)$/ &&
+                  !(version == "v0.4.0" && file ~ /^(image\.txt|compose\.yaml|install\.sh|Caddyfile)$/)) exit 1
+              if (file in sums) exit 1
+              sums[file] = digest
+            }
+            END {
+              archive = release ".tar.gz"
+              if (!(archive in sums) || !("provenance.json" in sums)) exit 1
+              print sums[archive] "  " archive
+              print sums["provenance.json"] "  provenance.json"
+            }
+          ' SHA256SUMS > selected.sha256 || { echo '::error::Invalid release checksum manifest'; exit 1; }
+          sha256sum --strict -c selected.sha256
+          revision=$(jq -er '.revision' provenance.json)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          jq -e --arg version "${VERSION#v}" '.version == $version and .author == "keepraw"' provenance.json
+          ref=$(gh api "repos/keepraw/Keepraw-Fly/git/ref/tags/$VERSION" --jq '.object.type + " " + .object.sha')
+          tag_sha=${ref#* }
+          [[ ${ref%% *} != tag ]] || tag_sha=$(gh api "repos/keepraw/Keepraw-Fly/git/tags/$tag_sha" --jq .object.sha)
+          [[ "$tag_sha" == "$revision" ]] || { echo "::error::$VERSION tag ($tag_sha) and provenance ($revision) disagree"; exit 1; }
+          for file in "keepraw-fly-$VERSION.tar.gz" provenance.json; do
+            gh attestation verify "$file" --bundle attestation.sigstore.json --repo keepraw/Keepraw-Fly \
+              --cert-identity https://github.com/keepraw/Keepraw-Fly/.github/workflows/release.yml@refs/heads/main \
+              --source-ref refs/heads/main --source-digest "$revision" --deny-self-hosted-runners > /dev/null \
+              || { echo "::error::Provenance verification failed for $file; refusing to deploy"; exit 1; }
+          done
+          echo "Verified provenance of $VERSION from keepraw/Keepraw-Fly release.yml at $revision" >> "$GITHUB_STEP_SUMMARY"
           tar -xzf "keepraw-fly-$VERSION.tar.gz" -C ../site
           cd ../site
           sha256sum -c FILES.sha256 > /dev/null

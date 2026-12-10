@@ -79,7 +79,7 @@ cannot fix:
 | Import   | `#/import`                        | Keepraw Fly JSON, CSV, Flighty and Umetrip import, each with its review step |
 
 Routing stays in the URL fragment because the application is served as static
-files from arbitrary sub-paths (GitHub Pages projects, Docker, other hosts) with
+files from arbitrary sub-paths (GitHub Pages projects or other HTTPS static hosts) with
 no server rewrite.
 
 - An empty fragment opens the landing view of the active skin.
@@ -516,7 +516,7 @@ flight data; 3D maps.
 | 导入 | `#/import`                        | Keepraw Fly JSON、CSV、Flighty、航旅纵横导入，各带确认步骤 |
 
 路由继续放在地址的 `#` 片段里，因为应用以静态文件形式部署在任意子路径下（GitHub Pages
-项目站点、Docker、其他主机），没有服务器重写。
+项目站点或其他 HTTPS 静态托管站点），没有服务器重写。
 
 - 片段为空时打开当前皮肤的落地视图。
 - 旧片段继续可用：`#passport` 以及已退役的 `#flights`、`#share` 打开落地视图；
