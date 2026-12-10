@@ -41,6 +41,12 @@ English retains the existing Inter/system font stack and does not initiate
 Chinese font downloads. No font binary is repackaged or committed here. The CSS points to
 third-party-produced, subsetted WOFF2 files, served directly by jsDelivr.
 
+The [typography test fixtures](e2e/fixtures/misans-webfont@4.3.1/) contain only
+the six unmodified `result.min.css` files from that package, named for their
+parent directories. They are accompanied by the distribution project's
+[Apache-2.0 license](e2e/fixtures/misans-webfont@4.3.1/LICENSE). The browser
+checks the same SRI pins when the test serves these local copies.
+
 Xiaomi's [official FAQ](https://hyperos.mi.com/font/en/faq/) permits commercial
 and embedded font use with attribution; its [font agreement](https://hyperos.mi.com/font/en/download/)
 separately prohibits unauthorized font adaptation and redistribution. The

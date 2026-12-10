@@ -201,7 +201,7 @@ test("mobile Settings wraps all languages with system fonts and keeps membership
   test.setTimeout(60_000);
   const allErrors = collectBrowserErrors(page);
   // Exercise the documented system-font fallback without depending on the
-  // optional font CDN. The existing typography journeys retain live font coverage.
+  // optional font CDN. The production CSP journey retains live font coverage.
   // This substitute stylesheet cannot match the pinned SRI hash, so the browser
   // refuses it (the intended fallback) and reports exactly that refusal.
   await page.route(
