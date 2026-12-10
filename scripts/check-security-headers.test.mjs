@@ -6,16 +6,15 @@ import { join } from "node:path";
 import test from "node:test";
 import { documentPolicy } from "../apps/web/security-policy.mjs";
 
-test("reads the real Caddyfile and build through native paths with URL-escaped characters", async (t) => {
+test("reads the policy and build through native paths with URL-escaped characters", async (t) => {
   // On Windows this also exercises the drive-letter URL (not C:\\C:\\...).
   // Spaces, %, # and Unicode make .pathname invalid even on POSIX runners.
   const root = await mkdtemp(join(tmpdir(), "keepraw headers %# 地图-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  for (const path of ["scripts", "deploy", "apps/web/dist/assets"])
+  for (const path of ["scripts", "apps/web/dist/assets"])
     await mkdir(join(root, path), { recursive: true });
   for (const path of [
     "scripts/check-security-headers.mjs",
-    "deploy/Caddyfile",
     "apps/web/security-policy.mjs",
   ])
     await cp(new URL(`../${path}`, import.meta.url), join(root, path));
@@ -32,15 +31,10 @@ test("reads the real Caddyfile and build through native paths with URL-escaped c
     [join(root, "scripts/check-security-headers.mjs")],
     {
       cwd: tmpdir(),
-      // This fixture exercises static path resolution, not optional Caddy discovery.
-      env: { ...process.env, PATH: "", CADDY_BIN: "" },
       encoding: "utf8",
     },
   );
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(
-    result.stdout,
-    /PASS static: meta CSP, no inline\/eval, Caddy policy parity/,
-  );
+  assert.match(result.stdout, /PASS static: meta CSP, no inline\/eval/);
 });

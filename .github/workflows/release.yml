@@ -1,4 +1,4 @@
-name: Build verified release image
+name: Verify and attest static release
 
 # This workflow never creates a GitHub Release. The owner publishes the checked
 # draft with their own CLI identity using scripts/publish-release.sh.
@@ -7,12 +7,9 @@ name: Build verified release image
 # at the verified CI commit (scripts/release-version.sh), and the tag v<version>
 # must already point at that exact commit.
 #
-# Provenance: the image job signs GitHub Artifact Attestations (SLSA build
-# provenance, Sigstore public-good) for every release attachment and for the
-# pushed image digest. Installers verify them against the certificate identity
+# The signing job attests every release payload and SHA256SUMS. All supported
+# releases require provenance from the tagged source commit and this identity:
 # https://github.com/keepraw/Keepraw-Fly/.github/workflows/release.yml@refs/heads/main
-# and the tagged source commit. Releases published before this workflow
-# (v0.1.0) carry no attestations and are never described as attested.
 on:
   workflow_dispatch:
     inputs:
@@ -22,8 +19,8 @@ on:
       release_id:
         description: Optional existing keepraw-owned draft ID (upload attachments only)
         required: false
-      image_run_id:
-        description: Required with release_id; successful original image build run
+      release_run_id:
+        description: Required with release_id; successful original static attestation run
         required: false
 
 permissions:
@@ -34,19 +31,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  image:
+  attest:
     if: github.repository == 'keepraw/Keepraw-Fly' && github.ref == 'refs/heads/main' && inputs.release_id == ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
       actions: read
-      packages: write
       # Sigstore signing identity and attestation storage for provenance only.
       id-token: write
       attestations: write
     steps:
-      # Fail closed before anything is pushed, signed or uploaded: github.sha
+      # Fail closed before anything is signed or uploaded: github.sha
       # (the tip of main when dispatched) is the source digest every
       # attestation below will carry, so it must equal the CI run's commit and
       # the release tag's commit. Releasing an older commit is not supported.
@@ -86,73 +82,23 @@ jobs:
           set -euo pipefail
           mkdir -p artifacts/release apps/web/dist
           gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release-candidate --dir artifacts/release
+          bash scripts/verify-release-provenance.sh --candidate artifacts/release "$REVISION"
           cd artifacts/release
-          sha256sum -c SHA256SUMS
           jq -e --arg sha "$REVISION" --arg version "$VERSION" '.revision == $sha and .version == $version and .author == "keepraw"' provenance.json
           tar -xzf "keepraw-fly-$TAG.tar.gz" -C ../../apps/web/dist
           cd ../../apps/web/dist
           sha256sum -c FILES.sha256 > /dev/null
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Refuse to replace an existing image version
+      - name: Record the CI and release runs in the signed metadata
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.source.outputs.tag }}
-        run: |
-          set -euo pipefail
-          # Package API distinguishes a genuinely new package from auth/network errors.
-          status=$(curl -sS -o /tmp/package.json -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
-            https://api.github.com/users/keepraw/packages/container/keepraw-fly)
-          if [[ "$status" == 200 ]]; then
-            gh api --paginate users/keepraw/packages/container/keepraw-fly/versions > /tmp/versions.json
-            jq -e --arg tag "$TAG" 'all(.[]; .metadata.container.tags | index($tag) | not)' /tmp/versions.json
-          else
-            [[ "$status" == 404 ]] || { cat /tmp/package.json; exit 1; }
-          fi
-
-      - name: Build and push static-only multi-platform image
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: deploy/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          # BuildKit max-mode SLSA provenance travels with the image index.
-          provenance: mode=max
-          tags: ghcr.io/keepraw/keepraw-fly:${{ steps.source.outputs.tag }}
-          build-args: |
-            VERSION=${{ steps.source.outputs.version }}
-            REVISION=${{ steps.source.outputs.sha }}
-
-      - name: Attest the image digest
-        id: attest-image
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ghcr.io/keepraw/keepraw-fly
-          subject-digest: ${{ steps.build.outputs.digest }}
-          push-to-registry: true
-
-      - name: Add image digest and CI provenance to release attachments
-        env:
-          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
           CI_RUN_ID: ${{ inputs.ci_run_id }}
         run: |
           set -euo pipefail
           cd artifacts/release
-          printf 'ghcr.io/keepraw/keepraw-fly@%s\n' "$IMAGE_DIGEST" > image.txt
-          jq --arg digest "$IMAGE_DIGEST" --arg ci "$CI_RUN_ID" --arg run "$GITHUB_RUN_ID" \
-            '. + {image: ("ghcr.io/keepraw/keepraw-fly@" + $digest), ci_run_id: $ci, image_run_id: $run}' provenance.json > provenance.tmp
+          jq --arg ci "$CI_RUN_ID" --arg run "$GITHUB_RUN_ID" \
+            '. + {ci_run_id: $ci, release_run_id: $run}' provenance.json > provenance.tmp
           mv provenance.tmp provenance.json
-          rm SHA256SUMS
-          find . -maxdepth 1 -type f ! -name 'SHA256SUMS*' ! -name '*.sigstore.json' -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
-          cat image.txt >> "$GITHUB_STEP_SUMMARY"
+          find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
 
       - name: Attest every release attachment
         id: attest-files
@@ -163,15 +109,13 @@ jobs:
           # copied into the directory only after this signing step.
           subject-path: artifacts/release/*
 
-      - name: Ship offline-verifiable attestation bundles
+      - name: Ship the offline-verifiable attachment attestation
         env:
           FILES_BUNDLE: ${{ steps.attest-files.outputs.bundle-path }}
-          IMAGE_BUNDLE: ${{ steps.attest-image.outputs.bundle-path }}
         run: |
           set -euo pipefail
           cp "$FILES_BUNDLE" artifacts/release/attestation.sigstore.json
-          cp "$IMAGE_BUNDLE" artifacts/release/image-attestation.sigstore.json
-          # Bundles are verified by signature, not listed in SHA256SUMS.
+          # The bundle is verified by signature, not listed in SHA256SUMS.
           (cd artifacts/release && sha256sum -c SHA256SUMS)
 
       - name: Verify the new attestations name the release commit
@@ -180,7 +124,7 @@ jobs:
           SHA: ${{ steps.source.outputs.sha }}
         run: |
           set -euo pipefail
-          # Real Sigstore verification with the installer's exact policy; a
+          # Real Sigstore verification with the release signing policy; a
           # source digest other than the tagged commit stops the run before the
           # artifacts are uploaded for a draft Release.
           bash scripts/verify-release-provenance.sh artifacts/release "$SHA"
@@ -203,17 +147,18 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       CI_RUN_ID: ${{ inputs.ci_run_id }}
-      IMAGE_RUN_ID: ${{ inputs.image_run_id }}
+      RELEASE_RUN_ID: ${{ inputs.release_run_id }}
       RELEASE_ID: ${{ inputs.release_id }}
     steps:
       - name: Verify owner draft, successful source runs and fixed tag
         run: |
           set -euo pipefail
-          [[ "$CI_RUN_ID" =~ ^[0-9]+$ && "$IMAGE_RUN_ID" =~ ^[0-9]+$ && "$RELEASE_ID" =~ ^[0-9]+$ ]]
+          [[ "$CI_RUN_ID" =~ ^[0-9]+$ && "$RELEASE_RUN_ID" =~ ^[0-9]+$ && "$RELEASE_ID" =~ ^[0-9]+$ ]]
           repo=keepraw/Keepraw-Fly
           gh api "repos/$repo/actions/runs/$CI_RUN_ID" > /tmp/ci.json
-          jq -e '.conclusion == "success" and .event == "push" and .head_branch == "main" and .path == ".github/workflows/ci.yml" and .repository.full_name == "keepraw/Keepraw-Fly"' /tmp/ci.json
+          jq -e '.status == "completed" and .conclusion == "success" and .event == "push" and .head_branch == "main" and .path == ".github/workflows/ci.yml" and .repository.full_name == "keepraw/Keepraw-Fly" and .head_repository.full_name == "keepraw/Keepraw-Fly"' /tmp/ci.json
           sha=$(jq -er .head_sha /tmp/ci.json)
+          [[ $sha =~ ^[0-9a-f]{40}$ ]]
           version=$(gh api "repos/$repo/contents/package.json?ref=$sha" --jq .content | base64 -d | jq -er .version)
           [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           tag="v$version"
@@ -224,9 +169,9 @@ jobs:
             tag_sha=${tag_sha#* }
           fi
           [[ "$tag_sha" == "$sha" ]]
-          gh api "repos/$repo/actions/runs/$IMAGE_RUN_ID" > /tmp/image-run.json
-          jq -e --arg sha "$sha" '.conclusion == "success" and .event == "workflow_dispatch" and .head_branch == "main" and .path == ".github/workflows/release.yml" and .repository.full_name == "keepraw/Keepraw-Fly" and .head_sha == $sha' /tmp/image-run.json \
-            || { echo "::error::image run $IMAGE_RUN_ID is not a successful release.yml run for $sha; its attestations would name another commit"; exit 1; }
+          gh api "repos/$repo/actions/runs/$RELEASE_RUN_ID" > /tmp/release-run.json
+          jq -e --arg sha "$sha" '.conclusion == "success" and .event == "workflow_dispatch" and .head_branch == "main" and .path == ".github/workflows/release.yml" and .repository.full_name == "keepraw/Keepraw-Fly" and .head_sha == $sha' /tmp/release-run.json \
+            || { echo "::error::release run $RELEASE_RUN_ID is not a successful release.yml run for $sha; its attestations would name another commit"; exit 1; }
           gh api "repos/$repo/releases/$RELEASE_ID" > /tmp/draft.json
           jq -e --arg sha "$sha" --arg tag "$tag" '.author.login == "keepraw" and .draft == true and .tag_name == $tag and .target_commitish == $sha and (.assets | length) == 0' /tmp/draft.json
           {
@@ -235,25 +180,20 @@ jobs:
             echo "VERSION=$version"
           } >> "$GITHUB_ENV"
 
-      - name: Attach and verify the original immutable image-build artifacts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.REVISION }}
+          persist-credentials: false
+
+      - name: Attach and verify the original signed static artifacts
         run: |
           set -euo pipefail
           repo=keepraw/Keepraw-Fly
-          gh run download "$IMAGE_RUN_ID" --repo "$repo" --name "release-$TAG" --dir assets
-          (cd assets && sha256sum -c SHA256SUMS)
-          jq -e --arg sha "$REVISION" --arg version "$VERSION" --arg ci "$CI_RUN_ID" --arg image "$IMAGE_RUN_ID" \
-            '.revision == $sha and .version == $version and .author == "keepraw" and .ci_run_id == $ci and .image_run_id == $image' assets/provenance.json
-          for file in assets/*; do
-            [[ $file == *.sigstore.json ]] && continue
-            gh attestation verify "$file" --bundle assets/attestation.sigstore.json --repo "$repo" \
-              --cert-identity "https://github.com/$repo/.github/workflows/release.yml@refs/heads/main" \
-              --source-ref refs/heads/main --source-digest "$REVISION" --deny-self-hosted-runners > /dev/null
-          done
-          image=$(cat assets/image.txt)
-          [[ $image =~ ^ghcr\.io/keepraw/keepraw-fly@sha256:[0-9a-f]{64}$ ]]
-          gh attestation verify "oci://$image" --bundle assets/image-attestation.sigstore.json --repo "$repo" \
-            --cert-identity "https://github.com/$repo/.github/workflows/release.yml@refs/heads/main" \
-            --source-ref refs/heads/main --source-digest "$REVISION" --deny-self-hosted-runners > /dev/null
+          cd "$(mktemp -d "$RUNNER_TEMP/keepraw-draft.XXXXXXXX")"
+          gh run download "$RELEASE_RUN_ID" --repo "$repo" --name "release-$TAG" --dir assets
+          jq -e --arg sha "$REVISION" --arg version "$VERSION" --arg ci "$CI_RUN_ID" --arg run "$RELEASE_RUN_ID" \
+            '.revision == $sha and .version == $version and .author == "keepraw" and .ci_run_id == $ci and .release_run_id == $run' assets/provenance.json
+          bash "$GITHUB_WORKSPACE/scripts/verify-release-provenance.sh" assets "$REVISION"
           gh release upload "$TAG" assets/* --repo "$repo"
           gh release download "$TAG" --repo "$repo" --dir verify
           (cd verify && sha256sum -c SHA256SUMS)

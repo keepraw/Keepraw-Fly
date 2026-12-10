@@ -19,31 +19,26 @@ The single policy source is [`apps/web/security-policy.mjs`](../apps/web/securit
 | `manifest-src`                                       | `'self'`                          | Web app manifest.                                           |
 | `worker-src`, `frame-src`, `media-src`, `object-src` | `'none'`                          | Not used.                                                   |
 | `base-uri`, `form-action`                            | `'none'`                          | No base rewriting, no form posts.                           |
-| `frame-ancestors` (header only)                      | `'none'`                          | Clickjacking protection.                                    |
 
 There is no `'unsafe-inline'` or `'unsafe-eval'`. Schema validation is
 precompiled during dependency installation (`pnpm --filter @keepraw-fly/validator generate`) because runtime
 Ajv compilation uses `Function()`. React `style` props use the CSSOM, which
 `style-src` does not restrict, so no inline-style allowance is needed.
 
-**Where it applies.** Production builds embed the policy as a `<meta>` tag
-(GitHub Pages and Fork Pages cannot send response headers). Browsers ignore
-`frame-ancestors`, `report-uri`/`report-to` and `sandbox` in `<meta>`, so a
-static-host deployment can be framed and has no violation reporting. The Docker
-image's Caddy sends the full policy as a header with `X-Frame-Options: DENY`,
-`Referrer-Policy: no-referrer`, a restrictive `Permissions-Policy`,
-`Cross-Origin-Opener-Policy`/`Cross-Origin-Resource-Policy: same-origin`,
-`nosniff`, and `Strict-Transport-Security` on HTTPS responses only (never on
-the loopback HTTP mode). The dev server has no CSP (React Fast Refresh injects
-an inline preamble).
+**Where it applies.** The static distribution delivers CSP in the production
+HTML as a `<meta>` tag, not as a response header. Browsers do not enforce
+`frame-ancestors`, `report-uri`/`report-to` or `sandbox` from a meta policy.
+The distribution supplies no anti-framing response header: it does not prevent
+embedding unless the hosting provider independently sends an appropriate header.
+The dev server has no CSP (React Fast Refresh injects an inline preamble).
 
 **Future tightening.** `img-src data:` can go if the map relief moves to a
 `blob:`-free canvas element; jsDelivr can leave `style-src`/`font-src` if the
 fonts are ever self-hosted.
 
-Checks: `pnpm check:security-headers` (static parity; runs real Caddy when the
-binary is available), `pnpm test:e2e:csp` (Chromium, Firefox, WebKit against the
-production build), and header/cache assertions in `scripts/test-deployment.sh`.
+Checks: `pnpm check:security-headers` verifies the built meta policy and rejects
+inline scripts and eval-like code. `pnpm test:e2e:csp` exercises the policy
+in Chromium, Firefox and WebKit against the production build.
 WebKit can report engine-internal inline styles while creating native `<select>`
 controls, including elements never attached to the document. The CSP detector
 pairs only calibrated report-only samples with matching enforced violations and
@@ -65,20 +60,15 @@ the registry tarball).
 
 ## Release provenance
 
-Releases after v0.1.0 carry GitHub Artifact Attestations (SLSA provenance via
-Sigstore) for every attachment and for the image digest, signed by
-`.github/workflows/release.yml` on `refs/heads/main` from the tagged commit. The
-release job first requires the CI run's commit, its own `github.sha` (the
-source digest GitHub signs) and the tag's commit to be one commit, and stops
-before any push, signature or upload otherwise. The
-installer verifies every downloaded file and, with its own bundle, the OCI image
-digest it will pull (`gh attestation verify oci://…@sha256:…`); Fork Pages
-verifies the static archive. Both need GitHub CLI ≥ 2.102.0, no token, and refuse
-a missing or corrupt bundle, another repository or workflow, another source
-commit, a self-hosted runner or a modified file or digest. The installer's
-refusal paths are tested with a stand-in `gh`; real Sigstore verification of
-Keepraw Fly's own bundles happens on the first attested release. **v0.1.0 predates this and is checksum-only**; it is never reported as
-attested. See the [deployment guide](deployment.md#verifying-release-provenance).
+The current official release requires GitHub Artifact Attestations (SLSA
+provenance via Sigstore). Its static release files and checksum list are signed
+by `.github/workflows/release.yml` on `refs/heads/main` from the tagged commit.
+Before signing, the release job requires the CI run, workflow source and tag to
+identify the same commit. Fork Pages accepts only the current published release
+by `keepraw`, downloads the signed static archive and its verification files,
+and refuses to deploy on missing or invalid proof. It checks the exact signer,
+repository, tagged source commit and GitHub-hosted runner, then verifies the
+archive's contents. See the [deployment guide](deployment.md#verifying-release-provenance).
 
 ## Personal data in exports
 
@@ -126,9 +116,8 @@ There is no Service Worker. After a first visit the browser HTTP cache may
 serve hashed assets offline, but offline start-up is **not guaranteed**. A
 Service Worker was deliberately not added: it would need update and cache
 invalidation handling across GitHub Pages subpaths and could keep serving an
-old build, while archives already persist in IndexedDB without one. Caddy marks
-hashed `assets/*` as `immutable` and everything else `no-cache`, so upgrades
-are picked up on the next load.
+old build, while archives already persist in IndexedDB without one. Cache response headers and cache lifetime depend on the static host;
+the distribution does not set them.
 
 ## Known dependency advisory
 

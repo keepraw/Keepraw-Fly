@@ -22,19 +22,17 @@ linked technical references are in English unless marked otherwise.
 
 ## Self-hosting / 自托管用户
 
-| Task / 任务                                          | Entry / 入口                                                                                                             |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| GitHub Pages, prebuilt release / Pages 预构建部署    | [English](deployment.md#github-pages-no-build-required) / [简体中文](deployment.zh-CN.md#github-pages无需编译)           |
-| Docker/VPS and HTTPS / Docker、VPS 与 HTTPS          | [English](deployment.md#vps-docker-and-automatic-https) / [简体中文](deployment.zh-CN.md#vpsdocker-与自动-https)         |
-| Maintenance, upgrade and rollback / 维护、升级与回滚 | [English](deployment.md#maintenance-upgrade-rollback-and-uninstall) / [简体中文](deployment.zh-CN.md#维护升级回滚与卸载) |
-| Other static hosts / 其他静态托管                    | [English](deployment.md#downloadable-static-files) / [简体中文](deployment.zh-CN.md#静态文件下载)                        |
-| Deployment troubleshooting / 部署排障                | [English](deployment.md#troubleshooting) / [简体中文](deployment.zh-CN.md#常见问题)                                      |
+| Task / 任务                                       | Entry / 入口                                                                                                   |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| GitHub Pages, prebuilt release / Pages 预构建部署 | [English](deployment.md#github-pages-no-build-required) / [简体中文](deployment.zh-CN.md#github-pages无需编译) |
+| Other static hosts / 其他静态托管                 | [English](deployment.md#downloadable-static-files) / [简体中文](deployment.zh-CN.md#静态文件下载)              |
+| Deployment troubleshooting / 部署排障             | [English](deployment.md#troubleshooting) / [简体中文](deployment.zh-CN.md#常见问题)                            |
 
-Use the notes for your selected release: current `main` and the Demo may include
+Only the current official release is supported. See [official site operations](../DEPLOY.md) for `fly.keepraw.com`; the fork and static guides above cover independent sites. For features, use the current release notes: current `main` and the Demo may include
 features absent from that release. Self-hosting still stores flight archives in
 the browser; it does not add server backup or cloud synchronization.
 
-请以所选版本的发布说明为准：当前 `main` 和 Demo 可能包含该发行版没有的功能。
+只支持当前正式发行版。`fly.keepraw.com` 的发布、恢复和下线见[官方站点部署](../DEPLOY.md)。功能请以当前正式版的发行说明为准：当前 `main` 和 Demo 可能包含该发行版没有的功能。
 自托管仍将航班档案保存在浏览器中，不会增加服务器备份或云同步。
 
 ## Developers / 开发者
@@ -66,7 +64,8 @@ specifications in this repository so changes can be reviewed with the code.
 
 ## History, releases and legal records / 历史、发布与法律记录
 
-- [v0.3.0 — 2D Maps and Airport History](releases/v0.3.0.md),
+- [v0.4.0 — Log, Map, Stats and skins](releases/v0.4.0.md),
+  [v0.3.0 — 2D Maps and Airport History](releases/v0.3.0.md),
   [v0.2.0 — Flight Passport Journal](releases/v0.2.0.md),
   [v0.1.1](releases/v0.1.1.md) and [v0.1.0](releases/v0.1.0.md): bilingual release
   notes describe their published versions, not current `main`.

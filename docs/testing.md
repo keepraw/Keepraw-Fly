@@ -39,7 +39,7 @@ request that changes only Markdown files or static brand/icon assets
 `site.webmanifest`) skips the browser jobs (Chromium, compatibility and CSP),
 and the gate then requires exactly that skip. Only a successful push-to-main
 run deploys the production artifact from that same run. PR CI never deploys.
-The checks job also packages the exact build and verifies release/deployment tools.
+The checks job packages that exact build, verifies both static archives and their checksums, and smoke-tests the extracted site at the root and at a project subpath. The static browser fixture uses loopback HTTP, a secure context for IndexedDB; the smoke test checks that the archive persists across a reload.
 
 Browser jobs publish the workflow-configured HTML/JSON reports and retained
 failure screenshots/traces. `scripts/report-playwright.mjs` summarizes counts,

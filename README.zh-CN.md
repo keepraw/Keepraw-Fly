@@ -24,7 +24,7 @@
 - **本地优先：** 航班历史保存在浏览器中；无需账号，也没有保存航班历史的云端后端。
 - **跨设备设计：** 适配桌面与移动端，支持简体中文、繁体中文（台湾）、美式英语、英式英语、日语、法语、德语、西班牙语、巴西葡萄牙语和韩语。
 
-本 README 描述当前 `main`。Demo 随成功的 `main` 部署更新，固定发行版的功能可能较少。[v0.3.0 — 2D Maps and Airport History](docs/releases/v0.3.0.md#简体中文) 包含 2D 地图与地图主题、按日期解析的机场历史和航旅纵横 XLS 导入。[历史发行说明](docs/README.md#release-legal-and-historical-records)保留各版本的功能范围。[当前功能边界](docs/not-implemented.md)说明尚未实现的能力，不代表开发路线图。
+本 README 描述当前 `main`。Demo 随成功的 `main` 部署更新；正式发行版以对应的发布说明为准。[v0.4.0](docs/releases/v0.4.0.md#简体中文) 将日志、地图和统计分为三个视图，并提供 Aviation 与 Minimal 两套皮肤。[历史发行说明](docs/README.md#release-legal-and-historical-records)记录各版本的功能范围。[当前功能边界](docs/not-implemented.md)不是开发路线图。
 
 ## 本地数据与隐私
 
@@ -32,7 +32,7 @@
 
 持久存储是浏览器提供的可选能力。浏览器支持并授予时，可降低因存储空间压力自动清理本站数据的概率；它不能防止手动清除网站数据，不保证永久保存，也不能替代 JSON 备份。申请持久存储无需安装为应用，安装也不代表浏览器已授予持久存储。
 
-不同来源（协议、主机、端口）、浏览器配置和设备的数据彼此独立；同一来源的项目路径不提供存储隔离。部署新版本不会主动清除档案；Docker 升级不等于个人数据备份或迁移。VPS 只托管网页，不保存航班档案。
+不同来源（协议、主机、端口）、浏览器配置和设备的数据彼此独立；同一来源的项目路径不提供存储隔离。部署新版本不会主动清除档案。
 
 **清除网站数据或浏览器自动清理，可能删除唯一的档案副本。** 请在清除数据或升级前导出完整 Keepraw Fly JSON，并妥善保存下载文件。
 
@@ -61,13 +61,9 @@
 
 ## GitHub Pages 自托管（零编译）
 
-按[Pages 指南](docs/deployment.zh-CN.md#github-pages无需编译)在 Fork 部署经过校验的官方发行版，支持项目子目录和自定义域名，无需本地编译。**这种模式不会运行 Fork 修改的源码。** 升级与回滚均由你明确选择版本。
+按 [Pages 指南](docs/deployment.zh-CN.md#github-pages无需编译)手动部署当前官方发行版。无需本地编译；此模式不会运行 Fork 修改过的源码。也可从 [v0.4.0 Release](https://github.com/keepraw/Keepraw-Fly/releases/tag/v0.4.0) 下载 ZIP 或 tar.gz，按[静态文件下载指南](docs/deployment.zh-CN.md#静态文件下载)校验后发布到 HTTPS 静态托管。
 
-## VPS 自托管（Docker）
-
-按[VPS 指南](docs/deployment.zh-CN.md#vpsdocker-与自动-https)配置 Docker/Compose、校验安装器、启用 HTTPS 并维护部署。单个 Caddy 容器在 amd64/arm64 上提供静态网页；VPS 不保存航班档案。官方发布者与镜像作者为 **keepraw**。
-
-[v0.3.0 Release](https://github.com/keepraw/Keepraw-Fly/releases/tag/v0.3.0) 提供安装器和预构建 ZIP/tar.gz；安装前请按指南检查前提条件并完成校验。
+官方站点 `fly.keepraw.com` 的部署和恢复见 [DEPLOY.md](DEPLOY.md)。
 
 ## 开发者：本地运行
 

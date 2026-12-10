@@ -24,7 +24,7 @@ To get started, choose **Create my archive**, then **Add flight**, or import an 
 - **Local first:** flight history stays in browser storage; no account and no cloud flight-history backend.
 - **Designed across devices:** responsive desktop and mobile experiences in Simplified Chinese, Traditional Chinese (Taiwan), US/UK English, Japanese, French, German, Spanish, Brazilian Portuguese and Korean.
 
-This README describes current `main`. The Demo follows successful `main` deployments; fixed releases can have fewer features. [v0.3.0 — 2D Maps and Airport History](docs/releases/v0.3.0.md) includes the 2D maps and map themes, date-aware airport history and Umetrip XLS import. [Earlier release notes](docs/README.md#release-legal-and-historical-records) preserve each version’s scope. See [current product boundaries](docs/not-implemented.md) for scope limits, not a roadmap.
+This README describes current `main`. The Demo follows successful `main` deployments; see the release notes for the features in a published build. [v0.4.0](docs/releases/v0.4.0.md) introduced distinct Log, Map and Stats views and the Aviation and Minimal skins. [Historical release notes](docs/README.md#release-legal-and-historical-records) record each version’s scope. See [current product boundaries](docs/not-implemented.md) for scope limits, not a roadmap.
 
 ## Data and privacy
 
@@ -32,7 +32,7 @@ Flight records are stored locally in the current origin's IndexedDB. Keepraw Fly
 
 Persistent storage is an optional browser capability. When supported and granted, it reduces the risk of automatic eviction under storage pressure. It cannot prevent manually clearing site data or guarantee permanent retention, and does not replace JSON backups. Installing Keepraw Fly as an app is neither required to request it nor a guarantee that it is granted.
 
-Different origins (scheme, host and port), browser profiles and devices have separate data; project paths on one origin are not storage isolation boundaries. Deploying a new version does not intentionally clear archives. Docker upgrades do not back up or migrate personal data. The VPS only hosts website files and stores no flight archives.
+Different origins (scheme, host and port), browser profiles and devices have separate data; project paths on one origin are not storage isolation boundaries. Deploying a new version does not intentionally clear archives.
 
 **Clearing site data or browser eviction can erase your only copy.** Export a full Keepraw Fly JSON archive before clearing data or upgrading, and keep the downloaded file somewhere safe.
 
@@ -61,13 +61,9 @@ Imports into an existing archive append flights and preserve its profile and exi
 
 ## GitHub Pages self-hosting (no build)
 
-Use the [Pages guide](docs/deployment.md#github-pages-no-build-required) to deploy a verified official release from your fork, with project subpaths or a custom domain. No local build is needed. **This mode does not run source changes made in your fork.** You explicitly select each upgrade or rollback.
+Follow the [Pages guide](docs/deployment.md#github-pages-no-build-required) to deploy the current official release manually. No local build is needed; this mode does not run modified fork source. Alternatively, get the ZIP or tar.gz from the [v0.4.0 release](https://github.com/keepraw/Keepraw-Fly/releases/tag/v0.4.0) and follow the [static download guide](docs/deployment.md#downloadable-static-files) to verify and publish it to an HTTPS static host.
 
-## VPS self-hosting (Docker)
-
-Use the [VPS guide](docs/deployment.md#vps-docker-and-automatic-https) for Docker/Compose, installer verification, HTTPS and maintenance. One Caddy container serves static files on amd64/arm64; the VPS stores no flight archives. The official publisher and image author is **keepraw**.
-
-The [v0.3.0 release](https://github.com/keepraw/Keepraw-Fly/releases/tag/v0.3.0) provides the installer and prebuilt ZIP/tar.gz. Follow the guide for prerequisites and verification before installing.
+For deployment and recovery of the official `fly.keepraw.com` site, see [DEPLOY.md](DEPLOY.md).
 
 ## Developers: run locally
 

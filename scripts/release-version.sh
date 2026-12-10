@@ -3,12 +3,7 @@
 # package.json "version". Prints "vX.Y.Z" after verifying that every
 # release-relevant mirror agrees. With an argument, also requires that tag.
 #
-#   bash scripts/release-version.sh            # -> v0.3.0
-#   bash scripts/release-version.sh v0.3.0     # fails unless the tag matches
-#
-# Mirrors are deliberate defaults inside self-contained release attachments
-# (the installer and compose.yaml are downloaded and run without the repo),
-# so they are checked rather than computed.
+# With no argument this prints the current tag; pass that tag to verify it.
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 die() { echo "release-version: $*" >&2; exit 1; }
@@ -21,14 +16,12 @@ for manifest in apps/web/package.json packages/*/package.json; do
   actual=$(jq -er .version "$manifest") || die "$manifest has no version"
   [[ $actual == "$version" ]] || die "$manifest is $actual, expected $version"
 done
-mirror() { # file, extended regex that must match exactly once
-  [[ $(grep -cE -- "$2" "$1" || true) == 1 ]] || die "$1 does not pin $tag (expected /$2/)"
-}
-escaped=${version//./\\.}
-mirror compose.yaml "image: \\$\\{KEEPRAW_IMAGE:-ghcr\\.io/keepraw/keepraw-fly:v$escaped\\}$"
-mirror deploy/Dockerfile "^ARG VERSION=$escaped$"
-mirror deploy/install.sh "^version=v$escaped$"
-mirror .github/workflows/fork-pages.yml "^        default: v$escaped$"
+# Fork Pages resolves the official current release; it must not pin an old tag.
+fork_workflow=.github/workflows/fork-pages.yml
+grep -qF 'releases/latest' "$fork_workflow" || die "Fork Pages must resolve the current release"
+if grep -qE '^[[:space:]]*default:[[:space:]]*["'\'']?v[0-9]+\.[0-9]+\.[0-9]+' "$fork_workflow"; then
+  die "Fork Pages must not default to a historical release tag"
+fi
 [[ -f docs/releases/$tag.md ]] || die "docs/releases/$tag.md (release notes) is missing"
 if (($#)); then
   [[ $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || die "invalid release tag '$1'"

@@ -11,6 +11,8 @@ python3 - "$output" "$revision" "$tag" <<'PY'
 import hashlib, json, os, pathlib, shutil, sys, time, zipfile
 out = pathlib.Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
+if any(out.iterdir()):
+    sys.exit(f'release output must be empty: {out}')
 version = json.loads(pathlib.Path('package.json').read_text())['version']
 assert version == json.loads(pathlib.Path('apps/web/package.json').read_text())['version']
 assert sys.argv[3] == f'v{version}', 'release tag/version mismatch'
@@ -29,8 +31,7 @@ with zipfile.ZipFile(out / f'keepraw-fly-v{version}.zip', 'w', zipfile.ZIP_DEFLA
         info.compress_type = zipfile.ZIP_DEFLATED
         info.external_attr = 0o100644 << 16
         z.writestr(info, p.read_bytes())
-for src, name in [('deploy/install.sh', 'install.sh'), ('compose.yaml', 'compose.yaml'),
-                  ('deploy/Caddyfile', 'Caddyfile'), ('docs/deployment.md', 'deployment.md'),
+for src, name in [('docs/deployment.md', 'deployment.md'),
                   ('docs/deployment.zh-CN.md', 'deployment.zh-CN.md'),
                   (f'docs/releases/v{version}.md', 'RELEASE_NOTES.md')]:
     shutil.copyfile(src, out / name)
