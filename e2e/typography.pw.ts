@@ -30,18 +30,28 @@ async function settle(page) {
 test("Chinese stylesheets are locale-scoped, pinned, non-blocking and deduplicated @cross-browser", async ({
   page,
 }) => {
-  const requests = [];
+  const fontPackage = "misans-webfont@4.3.1";
+  const requests: string[] = [];
+  let releaseStylesheets!: () => void;
+  const stylesheetGate = new Promise<void>((resolve) => {
+    releaseStylesheets = resolve;
+  });
   await page.route(
-    "https://cdn.jsdelivr.net/npm/misans-webfont@4.3.1/**",
+    `https://cdn.jsdelivr.net/npm/${fontPackage}/**`,
     async (route) => {
       const url = route.request().url();
       // WOFF2 subsets are not needed for CSSOM weight mapping; rendered glyphs
       // are verified by capture-task-2c.mjs.
       if (!url.endsWith("/result.min.css")) return route.abort();
       requests.push(url);
-      // The pinned stylesheets carry SRI, so only their genuine bytes can load:
-      // fetch them from the CDN instead of substituting a synthetic sheet.
-      return route.fulfill({ response: await route.fetch() });
+      // Hold the byte-exact CSS while the user switches locales and uses the map.
+      await stylesheetGate;
+      const variant = url.split("/").at(-2);
+      return route.fulfill({
+        path: `e2e/fixtures/${fontPackage}/${variant}.css`,
+        contentType: "text/css",
+        headers: { "access-control-allow-origin": "*" },
+      });
     },
   );
   await importFixture(page);
@@ -64,6 +74,10 @@ test("Chinese stylesheets are locale-scoped, pinned, non-blocking and deduplicat
     await expect(page.locator("#passport-flight-search")).toHaveValue("TAO");
     await expect(page.locator(".flight-row")).toHaveCount(5);
   }
+  releaseStylesheets();
+  await expect(
+    page.locator('link[data-chinese-webfont][data-font-status="loaded"]'),
+  ).toHaveCount(6);
   await expect(page.locator("link[data-chinese-webfont]")).toHaveCount(6);
   expect(requests).toHaveLength(6);
   expect(requests.filter((url) => url.includes("/misans/"))).toHaveLength(3);
@@ -78,7 +92,7 @@ test("Chinese stylesheets are locale-scoped, pinned, non-blocking and deduplicat
       .evaluateAll((links) =>
         links.every(
           (link) =>
-            link.dataset.fontStatus === "loaded" &&
+            link.integrity.startsWith("sha384-") &&
             link.crossOrigin === "anonymous" &&
             link.referrerPolicy === "no-referrer" &&
             [...link.sheet.cssRules].every(
